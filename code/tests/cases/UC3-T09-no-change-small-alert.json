@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T09-no-change-small-alert",
+  "input": {
+    "alert_id": "ALR-0114"
+  },
+  "note": "no change in last 60 min, no leak, no load: IP9"
+}

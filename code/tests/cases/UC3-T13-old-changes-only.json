@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T13-old-changes-only",
+  "input": {
+    "alert_id": "ALR-0126"
+  },
+  "note": "only changes older than 60 min: noted, not acted on; IP9"
+}

@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T05-change-too-early",
+  "input": {
+    "alert_id": "ALR-0129"
+  },
+  "note": "DEP-3028 was 35 min before the problem started: not supported (IP5), no other explanation"
+}

@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T04-memory-leak-2",
+  "input": {
+    "alert_id": "ALR-0127"
+  },
+  "note": "notification-service memory 68% to 96% over 4h, no change in last 60 min"
+}

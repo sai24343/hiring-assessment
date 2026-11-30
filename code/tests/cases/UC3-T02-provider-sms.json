@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T02-provider-sms",
+  "input": {
+    "alert_id": "ALR-0109"
+  },
+  "note": "TextRelay partial outage overlaps the hour on notification-service"
+}

@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T08-load-checkout",
+  "input": {
+    "alert_id": "ALR-0154"
+  },
+  "note": "checkout CPU 97% with traffic about 2.5x normal, no change: IP8 scale_up"
+}

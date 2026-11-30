@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T15-config-auth",
+  "input": {
+    "alert_id": "ALR-0168"
+  },
+  "note": "CHG-7041 at 14:05, errors from 14:10"
+}

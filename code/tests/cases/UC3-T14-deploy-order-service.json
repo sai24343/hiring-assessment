@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T14-deploy-order-service",
+  "input": {
+    "alert_id": "ALR-0110"
+  },
+  "note": "DEP-3007 at 07:40, errors from 07:44"
+}

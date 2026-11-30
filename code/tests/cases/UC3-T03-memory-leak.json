@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T03-memory-leak",
+  "input": {
+    "alert_id": "ALR-0105"
+  },
+  "note": "order-service memory climbs steadily from 50% to 96% over 2h+, no change in last 60 min"
+}

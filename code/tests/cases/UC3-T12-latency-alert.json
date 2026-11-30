@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T12-latency-alert",
+  "input": {
+    "alert_id": "ALR-0155"
+  },
+  "note": "p95 latency alert: DEP-3052 at 22:51, latency abnormal from 22:53"
+}

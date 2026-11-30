@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T07-dependency-root-cause",
+  "input": {
+    "alert_id": "ALR-0164"
+  },
+  "note": "payment-adapter fails at 06:23 after DEP-3058 at 06:20, then checkout, then web-frontend: IP6"
+}

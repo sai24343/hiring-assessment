@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T01-provider-outage",
+  "input": {
+    "alert_id": "ALR-0128"
+  },
+  "note": "PayNimbus degraded 18:56-20:03 overlaps the hour; IP3 escalate EXTERNAL_PROVIDER"
+}

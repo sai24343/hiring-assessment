@@ -1,0 +1,7 @@
+{
+  "case_id": "UC3-T06-missing-metrics",
+  "input": {
+    "alert_id": "ALR-0134"
+  },
+  "note": "1 of 60 metric rows in the hour: IP2 INSUFFICIENT_EVIDENCE"
+}

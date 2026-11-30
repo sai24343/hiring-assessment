@@ -1,0 +1,2 @@
+# Standard library only (sqlite3, json, re, datetime, argparse, uuid, unittest).
+# No third-party packages are imported, so nothing needs installing. Python 3.12.
