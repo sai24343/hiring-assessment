@@ -19,7 +19,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import engine, mock
+from . import agent, engine, mock
 from .data import open_data
 
 CODE_DIR = Path(__file__).resolve().parent.parent
@@ -56,6 +56,7 @@ def run_case(case: dict, auto_approve: bool) -> dict:
             "root_cause_ref": None, "fix_target": None, "timeline": [],
             "other_reasons": [f"Diagnosis failed with {type(e).__name__}: {e}; escalated for a human to look at"],
         }
+    result = agent.review(data, alert_id, result)
     result = {"case_id": case_id, "trace_id": uuid.uuid4().hex, **result}
 
     # Approval (IP11) and writes: only once the decision is final.
@@ -70,7 +71,7 @@ def run_case(case: dict, auto_approve: bool) -> dict:
     trace_dir = CODE_DIR / "out" / "traces"
     trace_dir.mkdir(parents=True, exist_ok=True)
     (trace_dir / f"{result['trace_id']}.json").write_text(
-        json.dumps({"case_id": case_id, "alert_id": alert_id, "timeline": result["timeline"], "notes": result["other_reasons"]}, indent=2),
+        json.dumps({"case_id": case_id, "alert_id": alert_id, "timeline": result["timeline"], "notes": result["other_reasons"], "agent": result.get("agent")}, indent=2),
         encoding="utf-8",
     )
     return result

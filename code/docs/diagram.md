@@ -2,7 +2,8 @@
 
 ```mermaid
 flowchart TD
-    A[case.json: alert_id] --> B[data.py: read alert, build dependency chain]
+    A[case.json: alert_id] --> AG[Agent loop: model calls read-only tools, proposes a decision]
+    A --> B[data.py: read alert, build dependency chain]
     B --> C{IP2: at least 30 of the last 60 minutes of metrics?}
     C -- no --> X1[escalate: INSUFFICIENT_EVIDENCE]
     C -- yes --> D{IP3: non-maintenance provider incident on the chain in the last hour?}
@@ -26,7 +27,13 @@ flowchart TD
     K{IP10: fix allowed for that service?} -- no --> X3b[escalate instead]
     K -- yes --> L[Build result: citations, timeline, needs_human]
     X3b --> L
-    L --> M{IP11: rollback, revert_config or restart?}
+    L --> V{Does the agent's proposal match the policy result?}
+    AG --> V
+    V -- yes --> L2[Keep result, add the agent's evidence summary]
+    V -- no or agent failed --> L3[Keep the policy result, record the disagreement]
+    L2 --> M
+    L3 --> M
+    M{IP11: rollback, revert_config or restart?}
     M -- yes, no --auto-approve --> N[Pause: save run, wait for approve command]
     N -- approve --> O[(mock_system: ticket + action)]
     N -- reject --> P[Write nothing]
@@ -34,4 +41,4 @@ flowchart TD
     M -- no --> O
 ```
 
-Change notes and commit messages are read only to flag instruction-like text (IP12). They never feed the decision.
+Change notes and commit messages are untrusted data (IP12): the agent may read them as evidence, but only the policy engine's checks decide.

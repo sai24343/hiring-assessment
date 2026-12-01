@@ -1,13 +1,24 @@
 # How I used AI coding tools
 
-> Fill in the bracketed parts yourself before you submit. This file has to describe what you actually did.
+**Tools used:**
+- **Claude (claude.ai chat):** wrote the first version of the policy engine, the data layer, the mock service desk, the tests and the README, and later the investigation agent (`agent.py`, `tools.py`, `llm.py`, `tests/test_agent.py`). This chat is not recorded by the assessment hooks.
+- **Grok:** produced an early draft of an agent. I did not use it in the final code.
+- **GitHub Copilot in VS Code (recorded):** I used it to review `engine.py` against `incident_policy.md`, to wire the agent into `__main__.py`, and to review the agent code.
 
-**Tool used for this code:** Claude (claude.ai chat), not Claude Code, Cursor or Copilot. The assessment's activity hooks only record those editor tools, so the hooks did not log this part of the work. [Say here whether you also used a logged tool, and for what.]
+**What I did myself:**
+- Unzipped the starter pack and ran `check_setup.py` until it said ALL SET.
+- Copied the code into `code/` and ran the tests and evals on my machine.
+- Created a Groq API key and kept it only in `code/.env`, which is not committed.
+- Tested the agent live. The first runs failed (HTTP 403, then model not found, then a malformed tool call). I changed the model to `openai/gpt-oss-20b`, and the code was updated to handle those failures. The final run showed the agent agreeing with the policy check.
+- Chose to keep the policy engine as the final decision-maker, with the agent investigating and explaining.
 
-**What Claude wrote:** a first version of `app/data.py`, `app/engine.py`, `app/mock.py`, the changes to `app/__main__.py`, `tests/test_policy.py`, the extra cases in `tests/cases/`, `docs/diagram.md` and this README.
+**What I checked:**
+- The 5 provided samples pass, and the 20-case test set scores 100%. 38 unit tests pass.
+- Copilot's review pointed out two choices the policy doesn't state: the 1.5x traffic threshold for load (IP8) and the 6-hour limit on older changes under IP7. Both are listed in the README as judgment calls.
+- The extra test cases are regression tests that I wrote after reading the data against the policy, not independent ground truth. The 5 provided samples are the independent check.
+- Live model calls work with Groq. I did not test Gemini.
 
-**What I did myself:** [for example: unzipped the pack, ran `check_setup.py`, copied the files into `code/`, ran the eval and tests, read through the engine against `incident_policy.md`, changed X, rejected Y.]
-
-**What I checked:** [for example: ran all 28 alerts and read the timelines, confirmed the 5 samples pass, tried changing a threshold to see a test fail.]
-
-**What I would change next:** [your own view.]
+**Limits and what I would change next:**
+- A model could be tested on more varied alerts to see how often it disagrees with the policy check.
+- The thresholds (15 minutes, 1.5x traffic, leak definition) could be made configurable.
+- A `ResourceWarning` about unclosed database connections appears in the tests. It's harmless and I left it alone.
