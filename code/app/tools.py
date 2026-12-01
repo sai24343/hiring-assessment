@@ -50,6 +50,30 @@ TOOL_DEFS = [
 ]
 
 
+SUBMIT_FINDINGS = _fn("submit_findings", "Hand your findings to the next agent. Call exactly once, when you are done.", {
+    "data_complete": {"type": "boolean", "description": "true if the alerting service has at least 30 of the last 60 minutes of metric rows"},
+    "provider_outage": {"type": "boolean", "description": "true only for a NON-maintenance provider incident on the chain overlapping the last hour"},
+    "provider_name": {"type": ["string", "null"]},
+    "abnormal_services": {"type": "array", "items": {"type": "object", "properties": {"service": {"type": "string"}, "started_at": {"type": "string"}}}},
+    "notes": {"type": "string", "description": "1 to 3 sentences of what you found"},
+}, ["data_complete", "provider_outage", "notes"])
+
+SUBMIT_ROOT_CAUSE = _fn("submit_root_cause", "Hand your root-cause conclusion to the next agent. Call exactly once, when you are done.", {
+    "cause_type": {"type": "string", "enum": ["deployment", "config_change", "memory_leak", "load_saturation", "external_provider", "none"]},
+    "service": {"type": ["string", "null"], "description": "service the cause is in"},
+    "ref": {"type": ["string", "null"], "description": "DEP-..., CHG-... or provider name"},
+    "minutes_before_problem_start": {"type": ["number", "null"]},
+    "reasoning": {"type": "string", "description": "2 to 3 sentences of evidence, including the timing"},
+}, ["cause_type", "reasoning"])
+
+ALL_DEFS = TOOL_DEFS + [SUBMIT_FINDINGS, SUBMIT_ROOT_CAUSE]
+
+
+def defs_for(names) -> list[dict]:
+    names = set(names)
+    return [d for d in ALL_DEFS if d["function"]["name"] in names]
+
+
 class Toolbox:
     def __init__(self, data: OpsData, alert_id: str):
         self.data = data

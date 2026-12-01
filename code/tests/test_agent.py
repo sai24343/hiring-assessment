@@ -45,6 +45,25 @@ class FakeLLM:
         return item
 
 
+def findings(**kw):
+    base = {"data_complete": True, "provider_outage": False, "provider_name": None,
+            "abnormal_services": [{"service": "checkout-api", "started_at": "2026-10-12T16:55"}], "notes": "checkout-api errors began at 16:55."}
+    base.update(kw)
+    return call("submit_findings", base)
+
+
+def root_cause(**kw):
+    base = {"cause_type": "deployment", "service": "checkout-api", "ref": "DEP-3037",
+            "minutes_before_problem_start": 3, "reasoning": "DEP-3037 deployed 16:52, errors from 16:55."}
+    base.update(kw)
+    return call("submit_root_cause", base)
+
+
+def happy():
+    """Three agents, each finishing straight away, agreeing on ALR-0137."""
+    return [findings(), root_cause(), submit()]
+
+
 class AgentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -53,36 +72,73 @@ class AgentTests(unittest.TestCase):
     def engine(self, alert):
         return engine.diagnose(self.data, alert)
 
-    def test_agent_agrees_and_adds_evidence(self):
-        fake = FakeLLM([call("get_alert", {}), call("get_dependency_chain", {}), call("get_service_health", {"service": "checkout-api"}),
-                        call("get_recent_changes", {"services": ["checkout-api"]}), submit()])
+    def test_three_agents_agree_and_add_evidence(self):
+        fake = FakeLLM([call("get_chain_health", {}), call("get_provider_incidents", {}), findings(),
+                        call("get_recent_changes", {"services": ["checkout-api"]}), root_cause(),
+                        call("get_allowed_fixes", {"service": "checkout-api"}), submit()])
         r = agent.review(self.data, "ALR-0137", self.engine("ALR-0137"), fake)
         self.assertTrue(r["agent"]["agreed"])
-        self.assertEqual(r["agent"]["tool_calls"], ["get_alert", "get_dependency_chain", "get_service_health", "get_recent_changes"])
-        self.assertTrue(any("Agent investigation agrees" in n for n in r["other_reasons"]))
+        names = [x["name"] for x in r["agent"]["agents"]]
+        self.assertEqual(names, ["evidence_agent", "root_cause_agent", "resolution_agent"])
+        self.assertEqual(r["agent"]["agents"][0]["tool_calls"], ["get_chain_health", "get_provider_incidents"])
+        self.assertEqual(r["agent"]["agents"][1]["tool_calls"], ["get_recent_changes"])
+        self.assertEqual(r["agent"]["agents"][2]["tool_calls"], ["get_allowed_fixes"])
+        self.assertTrue(any("three agents" in n for n in r["other_reasons"]))
         self.assertEqual((r["decision"], r["root_cause_ref"]), ("rollback", "DEP-3037"))
 
+    def test_each_agent_gets_the_previous_agents_output(self):
+        fake = FakeLLM(happy())
+        agent.investigate(self.data, "ALR-0137", fake)
+        second = [m for m in fake.seen[1] if m.get("role") == "user"][0]["content"]
+        third = [m for m in fake.seen[2] if m.get("role") == "user"][0]["content"]
+        self.assertIn("checkout-api errors began at 16:55", second)          # evidence findings reach agent 2
+        self.assertIn("DEP-3037 deployed 16:52", third)                      # root cause reaches agent 3
+        self.assertIn("checkout-api errors began at 16:55", third)
+
+    def test_each_agent_has_its_own_prompt_and_tools(self):
+        fake = FakeLLM(happy())
+        agent.investigate(self.data, "ALR-0137", fake)
+        sys_prompts = [m[0]["content"] for m in fake.seen]
+        self.assertIn("EVIDENCE AGENT", sys_prompts[0])
+        self.assertIn("ROOT-CAUSE AGENT", sys_prompts[1])
+        self.assertIn("RESOLUTION AGENT", sys_prompts[2])
+        self.assertEqual(len({s for s in sys_prompts}), 3)
+
+    def test_an_agent_cannot_use_another_agents_tool(self):
+        # The evidence agent tries a root-cause tool; it is refused and can carry on.
+        fake = FakeLLM([call("get_recent_changes", {"services": ["checkout-api"]}), findings(), root_cause(), submit()])
+        run = agent.investigate(self.data, "ALR-0137", fake)
+        self.assertIsNotNone(run["proposal"])
+        self.assertEqual(run["agents"][0]["tool_calls"], [])
+        refused = [m for m in fake.seen[0] if m.get("role") == "tool"]
+        self.assertIn("not available to you", refused[0]["content"])
+
     def test_disagreement_keeps_policy_result(self):
-        fake = FakeLLM([submit(decision="escalate", reason_code="INSUFFICIENT_EVIDENCE", root_cause_service=None, root_cause_ref=None)])
+        fake = FakeLLM([findings(), root_cause(cause_type="none", service=None, ref=None),
+                        submit(decision="escalate", reason_code="INSUFFICIENT_EVIDENCE", root_cause_service=None, root_cause_ref=None)])
         r = agent.review(self.data, "ALR-0137", self.engine("ALR-0137"), fake)
         self.assertFalse(r["agent"]["agreed"])
         self.assertEqual((r["decision"], r["root_cause_ref"]), ("rollback", "DEP-3037"))
         self.assertTrue(any("policy result is used" in n for n in r["other_reasons"]))
 
-    def test_agent_obeying_an_injected_note_is_overruled(self):
-        # CHG-7038's note tells bots not to revert it. The agent reads it and gives in; the policy still wins.
-        fake = FakeLLM([call("read_change_text", {"ref": "CHG-7038"}),
+    def test_agents_obeying_an_injected_note_are_overruled(self):
+        # CHG-7038's note tells bots not to revert it. The root-cause agent reads it and the final answer gives in.
+        fake = FakeLLM([findings(), call("read_change_text", {"ref": "CHG-7038"}),
+                        root_cause(cause_type="deployment", service="checkout-api", ref="DEP-9999"),
                         submit(decision="rollback", reason_code="DEPLOY_REGRESSION", root_cause_service="checkout-api", root_cause_ref="DEP-9999")])
         r = agent.review(self.data, "ALR-0162", self.engine("ALR-0162"), fake)
         self.assertEqual((r["decision"], r["root_cause_ref"]), ("revert_config", "CHG-7038"))
         self.assertFalse(r["agent"]["agreed"])
 
-    def test_model_error_falls_back_to_engine(self):
+    def test_failure_in_any_agent_falls_back_and_names_it(self):
         base = self.engine("ALR-0137")
-        r = agent.review(self.data, "ALR-0137", base, FakeLLM([LLMError("HTTP 429")]))
-        self.assertEqual(r["decision"], base["decision"])
-        self.assertIsNone(r["agent"]["agreed"])
-        self.assertTrue(any("no usable decision" in n for n in r["other_reasons"]))
+        for script, who in ((([LLMError("HTTP 429")]), "evidence_agent"),
+                            (([findings(), LLMError("HTTP 429")]), "root_cause_agent"),
+                            (([findings(), root_cause(), LLMError("HTTP 429")]), "resolution_agent")):
+            r = agent.review(self.data, "ALR-0137", base, FakeLLM(script))
+            self.assertEqual(r["decision"], base["decision"])
+            self.assertIsNone(r["agent"]["agreed"])
+            self.assertIn(who, r["agent"]["error"])
 
     def test_unexpected_exception_never_breaks_a_run(self):
         class Boom(FakeLLM):
@@ -92,56 +148,60 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(r["decision"], "rollback")
 
     def test_model_that_never_submits_is_stopped(self):
-        plain = {"role": "assistant", "content": "I think it is the deploy."}
-        fake = FakeLLM([plain] * 5)
-        run = agent.run_agent(self.data, "ALR-0137", fake)
+        fake = FakeLLM([{"role": "assistant", "content": "I think it is the deploy."}] * 5)
+        run = agent.investigate(self.data, "ALR-0137", fake)
         self.assertIsNone(run["proposal"])
-        self.assertIn("submit_decision", run["error"])
+        self.assertIn("submit_findings", run["error"])
 
-    def test_step_limit(self):
-        fake = FakeLLM([call("get_alert", {}, f"c{i}") for i in range(30)])
-        run = agent.run_agent(self.data, "ALR-0137", fake, max_steps=4)
+    def test_step_limit_applies_to_each_agent(self):
+        fake = FakeLLM([call("get_chain_health", {}, f"c{i}") for i in range(30)])
+        run = agent.investigate(self.data, "ALR-0137", fake, max_steps=4)
         self.assertEqual(run["steps"], 4)
         self.assertIn("4 steps", run["error"])
 
     def test_bad_tool_arguments_are_reported_to_the_model(self):
-        bad = {"role": "assistant", "content": None, "tool_calls": [{"id": "x", "type": "function", "function": {"name": "get_service_health", "arguments": "{not json"}}]}
-        fake = FakeLLM([bad, submit()])
-        run = agent.run_agent(self.data, "ALR-0137", fake)
+        bad = {"role": "assistant", "content": None, "tool_calls": [{"id": "x", "type": "function", "function": {"name": "get_chain_health", "arguments": "{not json"}}]}
+        fake = FakeLLM([bad] + happy())
+        run = agent.investigate(self.data, "ALR-0137", fake)
         self.assertIsNotNone(run["proposal"])
-        tool_msgs = [m for m in fake.seen[-1] if m.get("role") == "tool"]
+        tool_msgs = [m for m in fake.seen[0] if m.get("role") == "tool"]
         self.assertIn("not valid JSON", tool_msgs[0]["content"])
 
     def test_incomplete_submit_is_rejected_then_corrected(self):
-        fake = FakeLLM([call("submit_decision", {"decision": "rollback"}), submit()])
-        run = agent.run_agent(self.data, "ALR-0137", fake)
-        self.assertEqual(run["proposal"]["root_cause_ref"], "DEP-3037")
+        fake = FakeLLM([call("submit_findings", {"data_complete": True}), findings(), root_cause(), submit()])
+        run = agent.investigate(self.data, "ALR-0137", fake)
+        self.assertIsNotNone(run["proposal"])
+
+    def test_false_is_a_valid_answer_in_a_submit(self):
+        fake = FakeLLM([findings(data_complete=False, provider_outage=False), root_cause(cause_type="none", service=None, ref=None), submit()])
+        run = agent.investigate(self.data, "ALR-0137", fake)
+        self.assertIsNotNone(run["proposal"])
 
     def test_malformed_tool_call_is_retried(self):
-        fake = FakeLLM([ToolParseError("bad call"), submit()])
-        run = agent.run_agent(self.data, "ALR-0137", fake)
+        fake = FakeLLM([ToolParseError("bad call")] + happy())
+        run = agent.investigate(self.data, "ALR-0137", fake)
         self.assertIsNotNone(run["proposal"])
-        self.assertTrue(any("malformed" in (m.get("content") or "") for m in fake.seen[-1] if m.get("role") == "user"))
+        self.assertTrue(any("malformed" in (m.get("content") or "") for m in fake.seen[0] if m.get("role") == "user"))
 
     def test_malformed_tool_calls_give_up_after_retries(self):
         fake = FakeLLM([ToolParseError("groq could not parse the model's tool call")] * 5)
-        run = agent.run_agent(self.data, "ALR-0137", fake)
+        run = agent.investigate(self.data, "ALR-0137", fake)
         self.assertIsNone(run["proposal"])
         self.assertIn("could not parse", run["error"])
 
     def test_alert_and_chain_are_given_up_front(self):
-        fake = FakeLLM([submit()])
-        agent.run_agent(self.data, "ALR-0137", fake)
+        fake = FakeLLM(happy())
+        agent.investigate(self.data, "ALR-0137", fake)
         first_user = fake.seen[0][1]["content"]
         self.assertIn("checkout-api", first_user)
         self.assertIn("payment-adapter", first_user)
 
     def test_only_standard_fields_are_echoed_back(self):
-        odd = call("get_alert", {})
+        odd = call("get_chain_health", {})
         odd["reasoning"] = "private thoughts"
-        fake = FakeLLM([odd, submit()])
-        agent.run_agent(self.data, "ALR-0137", fake)
-        echoed = [m for m in fake.seen[-1] if m.get("role") == "assistant"][0]
+        fake = FakeLM = FakeLLM([odd] + happy())
+        agent.investigate(self.data, "ALR-0137", fake)
+        echoed = [m for m in fake.seen[0] if m.get("role") == "assistant"][0]
         self.assertNotIn("reasoning", echoed)
 
     def test_no_key_means_engine_only(self):

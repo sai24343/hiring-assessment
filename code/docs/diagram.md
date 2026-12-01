@@ -2,7 +2,9 @@
 
 ```mermaid
 flowchart TD
-    A[case.json: alert_id] --> AG[Agent loop: model calls read-only tools, proposes a decision]
+    A[case.json: alert_id] --> AG1[1. Evidence Agent: data complete? provider down? who is failing?]
+    AG1 --> AG2[2. Root-Cause Agent: which change, memory or load explains it?]
+    AG2 --> AG[3. Resolution Agent: one allowed fix plus evidence summary]
     A --> B[data.py: read alert, build dependency chain]
     B --> C{IP2: at least 30 of the last 60 minutes of metrics?}
     C -- no --> X1[escalate: INSUFFICIENT_EVIDENCE]
@@ -27,9 +29,9 @@ flowchart TD
     K{IP10: fix allowed for that service?} -- no --> X3b[escalate instead]
     K -- yes --> L[Build result: citations, timeline, needs_human]
     X3b --> L
-    L --> V{Does the agent's proposal match the policy result?}
+    L --> V{Does the agents' proposal match the policy result?}
     AG --> V
-    V -- yes --> L2[Keep result, add the agent's evidence summary]
+    V -- yes --> L2[Keep result, add the agents' evidence summary]
     V -- no or agent failed --> L3[Keep the policy result, record the disagreement]
     L2 --> M
     L3 --> M
